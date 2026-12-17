@@ -1,3 +1,4 @@
+// Điều khiển các màn hình của website và xử lý thao tác đăng nhập, tra cứu, gửi yêu cầu mượn của bạn đọc.
 import {
   $,
   esc,
@@ -26,16 +27,20 @@ import {
 } from "./ui.js";
 import { staffView, staffAction } from "./staff.js";
 const main = $("#main");
+// Ghi nhớ trang, bộ lọc và sách đang giới thiệu khi người dùng di chuyển giữa các màn hình.
 let catalogPage = 1;
 let featureIndex = 0;
 let version = 0,
   afterLogin = "",
   catalogFilters = { q: "", category: "", availability: "" };
+// Đọc tên màn hình sau dấu #, mặc định mở danh mục sách.
 const route = () => location.hash.slice(1) || "catalog";
+// Chuyển đến màn hình được chọn hoặc tải lại nếu đang ở đó.
 const navigate = (r) => {
   if (route() === r) refresh();
   else location.hash = r;
 };
+// Hiện menu theo vai trò và đánh dấu màn hình đang mở.
 function header() {
   const u = state.user,
     r = route().split("/")[0];
@@ -73,6 +78,7 @@ function header() {
       icon("user") +
       " Đăng nhập</button>";
 }
+// Mở hộp thoại đăng nhập hoặc đăng ký và đưa người dùng về màn hình cần xem.
 function login(register = false) {
   const fields = register
     ? field(
@@ -132,6 +138,7 @@ function login(register = false) {
       "</p>",
   );
   bindForm($("#modal form"), async (b) => {
+    // Biểu mẫu đăng ký tạo tài khoản trước. API đăng nhập trả hồ sơ và vai trò dùng để chọn màn hình.
     if (register) await api("/auth/register", { method: "POST", body: b });
     state.user = await api("/auth/login", {
       method: "POST",
@@ -145,6 +152,7 @@ function login(register = false) {
     navigate(dest);
   });
 }
+// Hiện lời mời đăng nhập khi khách mở hồ sơ hoặc mục Sách của tôi.
 function gated(profilePage = false) {
   main.innerHTML =
     '<section class="panel short"><h1 class="page-title">' +
@@ -153,6 +161,7 @@ function gated(profilePage = false) {
     btn("Đăng nhập", "login", "", "primary") +
     "</section>";
 }
+// Tạo thẻ trên kệ sách, kèm tình trạng còn bản và liên kết đến trang chi tiết.
 const card = (b, index) => `
   <a class="book-card" href="#book/${b.id}">
     <div class="cover-stage shade${b.id % 8}">${bookCover(b, index < 4)}</div>
@@ -160,6 +169,7 @@ const card = (b, index) => `
       <h3>${esc(b.title)}</h3><p class="author">${esc(b.author)}</p>${available(b)}</div>
   </a>`;
 
+// Hiện sách được giới thiệu và cho phép chuyển vòng qua các sách trong danh sách.
 function drawFeature(books) {
   const host = $("#featured");
   if (!books.length) return;
@@ -186,6 +196,7 @@ function drawFeature(books) {
     host.querySelector('[data-step="' + button.dataset.step + '"]').focus({ preventScroll: true });
   };
 }
+// Tải sách giới thiệu, thể loại và trang kết quả song song để dựng màn hình tra cứu.
 async function catalog(v) {
   const [featured, cats, initial] = await Promise.all([
     api("/books", { query: { page: 1, limit: 5 } }),
@@ -209,6 +220,7 @@ async function catalog(v) {
   drawFeature(featured.items);
   const form = $("#search");
   let serial = 0, timer;
+  // Cập nhật kệ sách, tổng số kết quả và nút chuyển trang sau mỗi lần tìm.
   function show(data) {
     catalogPage = data.page;
     $("#shelf").innerHTML = data.items.length ? data.items.map(card).join("") :
@@ -216,11 +228,13 @@ async function catalog(v) {
     $("#count").textContent = data.total + " đầu sách";
     $("#catalog-pages").innerHTML = pager(data);
   }
+  // Đọc bộ lọc hiện tại và tải trang kết quả được chọn.
   async function filter(page = 1, scroll = false) {
     if (v !== version) return;
     const n = ++serial;
     catalogFilters = Object.fromEntries(new FormData(form));
     try {
+      // Gửi bộ lọc và trang cần xem. Chỉ hiển thị phản hồi thuộc lần tìm mới nhất.
       const data = await api("/books", { query: { ...catalogFilters, page, limit: 12 } });
       if (v !== version || n !== serial) return;
       show(data);
@@ -229,6 +243,7 @@ async function catalog(v) {
       if (v === version && n === serial) notify(e.message);
     }
   }
+  // Lọc ngay khi chọn thể loại hoặc tình trạng, chờ người dùng ngừng gõ khi nhập từ khóa.
   form.oninput = (e) => {
     clearTimeout(timer);
     serial++;
@@ -236,6 +251,7 @@ async function catalog(v) {
     else timer = setTimeout(() => filter(), 180);
   };
   form.onsubmit = (e) => { e.preventDefault(); clearTimeout(timer); filter(); };
+  // Chuyển trang với bộ lọc hiện tại rồi cuộn về đầu danh sách.
   $("#catalog-pages").onclick = (e) => {
     const button = e.target.closest("[data-page]");
     if (button) { clearTimeout(timer); filter(Number(button.dataset.page), true); }
@@ -243,6 +259,7 @@ async function catalog(v) {
   show(initial);
 }
 async function detail(v, id) {
+  // Gửi id trên URL và dùng chi tiết sách trả về để dựng trang, kể cả lịch sử nhập nếu là thủ thư.
   const b = await api("/books/" + id);
   if (v !== version) return;
   const staff = state.user?.role === "librarian";
@@ -297,12 +314,14 @@ async function detail(v, id) {
         "</section>"
       : "");
 }
+// Hiện yêu cầu và phiếu mượn của bạn đọc, hoặc mở trang quản lý cho thủ thư.
 async function mine(v) {
   if (!state.user) return gated();
   if (state.user.role === "librarian") {
     navigate("manage");
     return;
   }
+  // Gọi song song hai API cá nhân. Phiên đăng nhập xác định bạn đọc cho cả danh sách yêu cầu và phiếu.
   const [reqs, loans] = await Promise.all([
     api("/me/requests"),
     api("/me/loans"),
@@ -323,8 +342,9 @@ async function mine(v) {
     ) +
     '</section><section class="panel"><h2>Phiếu mượn</h2>' +
     table(
-      ["Đầu sách", "Ngày mượn", "Hạn trả", "Ngày trả", "Trạng thái"],
+      ["Mã phiếu", "Đầu sách", "Ngày mượn", "Hạn trả", "Ngày trả", "Trạng thái"],
       loans.map((l) => [
+        "#" + esc(l.id),
         esc(l.title),
         formatDate(l.borrowed),
         formatDate(l.due),
@@ -335,6 +355,7 @@ async function mine(v) {
     ) +
     "</section>";
 }
+// Điền thông tin tài khoản hiện tại vào biểu mẫu chỉnh sửa hồ sơ.
 function profile() {
   const u = state.user;
   if (!u) return gated(true);
@@ -354,11 +375,13 @@ function profile() {
     ) +
     "</section>";
   bindForm($("main form"), async (b) => {
+    // Gửi các trường đã sửa rồi thay hồ sơ trong bộ nhớ bằng bản backend trả về.
     state.user = await api("/me", { method: "PATCH", body: b });
     header();
     notify("Đã cập nhật hồ sơ.");
   });
 }
+// Phần sau dấu # chọn màn hình. Mỗi lần chuyển trang tăng version để bỏ qua kết quả tải cũ.
 export async function refresh() {
   const v = ++version;
   const [page, id] = route().split("/");
@@ -391,11 +414,13 @@ export async function refresh() {
     }
   }
 }
+// Xử lý nút tài khoản và mượn sách, rồi chuyển các thao tác quản lý cho staff.js.
 async function action(act, id) {
   if (act === "close") return close();
   if (act === "refresh") return refresh();
   if (act === "login" || act === "register") return login(act === "register");
   if (act === "logout") {
+    // Chờ backend thu hồi phiên trước khi xóa thông tin tài khoản trên giao diện.
     await api("/auth/logout", { method: "POST" });
     state.user = null;
     afterLogin = "";
@@ -408,6 +433,7 @@ async function action(act, id) {
     catalogFilters = { q: "", category: "", availability: "" };
     return refresh();
   }
+  // Sau khi bạn đọc xác nhận, gửi mã đầu sách đến API rồi mở Sách của tôi để xem yêu cầu.
   if (act === "borrow") {
     if (!state.user) {
       afterLogin = route();
@@ -433,6 +459,7 @@ async function action(act, id) {
       '<p class="wide">Bạn muốn hủy yêu cầu đang chờ duyệt này?</p>',
       "Xác nhận hủy",
       async () => {
+        // Gửi id của yêu cầu cần hủy rồi tải lại trạng thái sau khi backend xác nhận.
         await api("/requests/" + id + "/cancel", { method: "PATCH" });
         close();
         notify("Đã hủy yêu cầu.");
@@ -441,6 +468,7 @@ async function action(act, id) {
     );
   await staffAction(act, id, refresh);
 }
+// Các nút tạo động mang data-act và data-id. Một hàm chung nhận cú bấm và chuyển đến action().
 document.addEventListener("click", async (e) => {
   const b = e.target.closest("[data-act]");
   if (!b) return;
@@ -450,12 +478,14 @@ document.addEventListener("click", async (e) => {
     notify(err.message);
   }
 });
+// Khi địa chỉ sau dấu # đổi, đóng hộp thoại và hiển thị màn hình mới từ đầu trang.
 window.addEventListener("hashchange", () => {
   afterLogin = "";
   if ($("#modal").open) close();
   refresh();
   window.scrollTo(0, 0);
 });
+// Thay ảnh tải lỗi bằng bìa mặc định và tránh thử lại nếu chính bìa đó bị lỗi.
 document.addEventListener(
   "error",
   (e) => {
@@ -464,6 +494,7 @@ document.addEventListener(
   },
   true,
 );
+// Khi mở web hoặc tải lại trang, hỏi /api/me để khôi phục thông tin người dùng trước khi dựng menu.
 async function start() {
   try {
     state.user = await api("/me");

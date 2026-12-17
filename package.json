@@ -1,4 +1,5 @@
 {
+  "_comment": "Khai báo phiên bản Node.js, thư viện phụ thuộc và các lệnh npm để chạy, khởi tạo và kiểm thử website.",
   "name": "thu-vien-moc",
   "version": "1.0.0",
   "private": true,

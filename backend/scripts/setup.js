@@ -1,3 +1,4 @@
+// Khởi tạo cơ sở dữ liệu, tạo tài khoản thủ thư và nạp dữ liệu mẫu theo cấu hình khi chạy npm run setup.
 const mysql = require("mysql2/promise");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -7,10 +8,12 @@ const { stock } = require("../src/catalog");
 const { today, code, email, str } = require("../src/validate");
 const { seedDemo } = require("./demo");
 
+// Đánh dấu từng đợt nạp trong cùng giao dịch với dữ liệu mẫu để chạy lại setup mà không nạp trùng.
 async function beginBatch(con, name) {
   const result = await rows("INSERT IGNORE INTO seed_batches(name) VALUES(?)", [name], con);
   return result.affectedRows === 1;
 }
+// Tạo cơ sở dữ liệu, các bảng và tài khoản thủ thư theo cấu hình.
 async function setup() {
   if (!/^[A-Za-z0-9_]{1,64}$/.test(settings.database))
     throw Error("Tên CSDL chỉ gồm chữ, số hoặc gạch dưới.");
@@ -25,6 +28,7 @@ async function setup() {
   } finally {
     await root.end();
   }
+  // Đọc schema.sql và chạy lần lượt từng lệnh tạo bảng.
   const sql = fs.readFileSync(
     path.join(__dirname, "../database/schema.sql"),
     "utf8",
@@ -61,6 +65,7 @@ async function setup() {
       );
       admin = { id: r.insertId };
     }
+    // Chỉ thêm danh mục ban đầu khi kho trống, rồi nạp bộ demo nếu được bật.
     if (process.env.SEED_BOOKS === "false") return;
     if (await beginBatch(con, "original-catalog-v1")) {
       const [count] = await rows("SELECT COUNT(*) n FROM books", [], con);
@@ -70,8 +75,10 @@ async function setup() {
       await seedDemo(con, admin.id);
   });
 }
+// Thêm sách mẫu theo thể loại và lập lần nhập kho đầu tiên cho sách có sẵn bản.
 async function originalCatalog(con, adminId) {
-  const examples = require("../database/sample-books.json");
+  const catalog = require("../database/sample-books.json");
+  const examples = catalog.books ?? catalog;
   for (const [index, item] of examples.entries()) {
     const [bookCode, title, author, category, pubYear, qty, description] =
       item;
@@ -102,6 +109,7 @@ async function originalCatalog(con, adminId) {
     if (qty) await stock(con, b.insertId, qty, today(), adminId);
   }
 }
+// Khi chạy từ dòng lệnh, báo kết quả khởi tạo rồi đóng kết nối MySQL.
 if (require.main === module)
   setup()
     .then(() =>

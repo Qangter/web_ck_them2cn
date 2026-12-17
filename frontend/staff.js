@@ -1,3 +1,4 @@
+// Dựng các màn hình quản lý và xử lý thao tác của thủ thư: nhập sách, duyệt mượn, nhận trả và xem thống kê.
 import {
   $,
   esc,
@@ -21,6 +22,7 @@ import {
   pager,
   today,
 } from "./ui.js";
+// Khai báo các mục quản lý và tên hiển thị trên thanh điều hướng của thủ thư.
 const tabs = [
   ["requests", "Duyệt yêu cầu"],
   ["loans", "Phiếu mượn"],
@@ -28,6 +30,7 @@ const tabs = [
   ["categories", "Thể loại"],
   ["readers", "Bạn đọc"],
 ];
+// Giữ bộ lọc riêng cho từng mục, mặc định xem yêu cầu chờ duyệt và thống kê tháng này.
 const filters = {
   requests: { status: "pending" },
   loans: {},
@@ -35,6 +38,7 @@ const filters = {
   readers: {},
   stats: { month: today().slice(0, 7) },
 };
+// Tạo ô chọn trong bộ lọc và hiển thị lại giá trị đang dùng.
 const select = (name, label, items, val) =>
   "<label>" +
   esc(label) +
@@ -43,6 +47,7 @@ const select = (name, label, items, val) =>
   '">' +
   options(items, val) +
   "</select></label>";
+// Ghép các trường lọc với nút tra cứu và vùng báo lỗi.
 function filterForm(content) {
   return (
     '<form class="filters" id="staff-filter">' +
@@ -54,10 +59,13 @@ function filterForm(content) {
     "</form>"
   );
 }
+// Tạo tiêu đề mục quản lý kèm nút thao tác nếu có.
 const section = (title, action = "") =>
   '<div class="section-head"><h2>' + esc(title) + "</h2>" + action + "</div>";
+// Tạo liên kết từ tên sách trong bảng đến trang chi tiết.
 const rowLink = (b) =>
   '<a href="#book/' + b.id + '"><b>' + esc(b.title) + "</b></a>";
+// Chọn các trường tìm kiếm phù hợp với từng mục quản lý.
 function filterFields(name) {
   const f = filters[name];
   switch (name) {
@@ -118,8 +126,11 @@ function filterFields(name) {
       return field("month", "Tháng thống kê", f.month, "month", "required");
   }
 }
+// Nhớ số trang để khi quay lại một mục, thủ thư xem tiếp trang trước đó.
 const pageByTab = {};
+// Mỗi tab quản lý lấy dữ liệu từ API tương ứng rồi dựng bảng hoặc phần thống kê.
 async function result(name, f, page = 1) {
+  // Các tab danh sách gửi bộ lọc và số trang qua URL. items chứa các dòng để vẽ bảng.
   const query = { ...f, page, limit: 20 };
   if (name === "requests") {
     const pageData = await api("/requests", { query });
@@ -182,6 +193,7 @@ async function result(name, f, page = 1) {
     ) + pager(pageData);
   }
   if (name === "categories") {
+    // API thể loại trả mảng gồm tên và số đầu sách, dùng chung cho bảng quản lý và các ô chọn.
     const cats = await api("/categories");
     state.cats = cats;
     return table(
@@ -208,6 +220,7 @@ async function result(name, f, page = 1) {
       "Không tìm thấy bạn đọc.",
     ) + pager(pageData);
   }
+  // Gửi tháng đã chọn, dùng số lượt mượn, số bạn đọc và danh sách top để dựng thống kê.
   const s = await api("/stats", { query: f });
   return (
     '<div class="metrics"><div class="panel"><span>Lượt mượn</span><b>' +
@@ -227,6 +240,7 @@ async function result(name, f, page = 1) {
     )
   );
 }
+// Dựng màn hình quản lý hoặc thống kê cùng bộ lọc và kết quả của mục đang chọn.
 export async function staffView(page, tab, isCurrent) {
   const name =
     page === "stats"
@@ -271,6 +285,7 @@ export async function staffView(page, tab, isCurrent) {
     "</div></section>";
   const results = $("#staff-results");
   let serial = 0;
+  // Chỉ cập nhật bảng nếu kết quả thuộc lần tra cứu mới nhất và mục vẫn đang mở.
   async function update(filter, page, scroll = false) {
     const id = ++serial;
     const html = await result(name, filter, page);
@@ -291,7 +306,9 @@ export async function staffView(page, tab, isCurrent) {
   if (form)
     bindForm(form, (b) => update(b, 1));
 }
+// Mở biểu mẫu thêm hoặc sửa sách, chỉ hỏi số bản ban đầu khi tạo mới.
 async function bookForm(id, done) {
+  // Lấy thể loại cho ô chọn. Khi sửa sách, tải thêm chi tiết theo id để điền biểu mẫu.
   const [book, cats] = await Promise.all([
     id
       ? api("/books/" + id)
@@ -365,6 +382,7 @@ async function bookForm(id, done) {
     fields,
     "Lưu đầu sách",
     async (data) => {
+      // Cùng một biểu mẫu gửi POST khi thêm sách và PUT đến id cụ thể khi sửa sách.
       await api("/books" + (id ? "/" + id : ""), {
         method: id ? "PUT" : "POST",
         body: data,
@@ -373,8 +391,10 @@ async function bookForm(id, done) {
     },
   );
 }
+// Nhận thao tác từ app.js, mở biểu mẫu và gửi quyết định của thủ thư đến backend.
 export async function staffAction(act, id, refresh) {
   if (state.user?.role !== "librarian") return;
+  // Đóng hộp thoại và tải lại dữ liệu sau khi lưu thành công.
   const done = (msg) => {
     close();
     notify(msg);
@@ -395,6 +415,7 @@ export async function staffAction(act, id, refresh) {
       ),
       "Lưu thể loại",
       async (b) => {
+        // Gửi tên bằng POST để tạo thể loại, hoặc PATCH theo id để đổi tên.
         await api("/categories" + (id ? "/" + id : ""), {
           method: id ? "PATCH" : "POST",
           body: b,
@@ -411,6 +432,7 @@ export async function staffAction(act, id, refresh) {
         "</strong>?</p>",
       "Xóa thể loại",
       async () => {
+        // Gửi id cần xóa và chỉ cập nhật giao diện sau khi backend xác nhận.
         await api("/categories/" + id, { method: "DELETE" });
         done("Đã xóa thể loại.");
       },
@@ -434,6 +456,7 @@ export async function staffAction(act, id, refresh) {
         ),
       "Ghi nhận nhập kho",
       async (b) => {
+        // Gửi số lượng và ngày nhập trong body, còn id đầu sách nằm trên URL.
         await api("/books/" + id + "/stock", { method: "POST", body: b });
         done("Đã cập nhật kho sách.");
       },
@@ -454,6 +477,7 @@ export async function staffAction(act, id, refresh) {
         : '<label class="wide">Lý do từ chối<textarea name="reason" required maxlength="500" rows="3"></textarea></label>',
       approve ? "Duyệt yêu cầu" : "Gửi lý do từ chối",
       async (b) => {
+        // Gửi cùng một API xét duyệt với trạng thái và hạn trả khi duyệt, hoặc lý do khi từ chối.
         await api("/requests/" + id + "/decision", {
           method: "PATCH",
           body: { ...b, status: approve ? "approved" : "rejected" },
@@ -474,8 +498,15 @@ export async function staffAction(act, id, refresh) {
         "?</p>",
       "Xác nhận đã trả",
       async () => {
-        await api("/loans/" + id + "/return", { method: "PATCH" });
-        done("Đã trả sách và hoàn lại một bản vào kho.");
+        // Gửi id phiếu cần nhận trả rồi tải lại màn hình khi backend báo đã cập nhật kho.
+        let receipt;
+        try {
+          receipt = await api("/loans/" + id + "/return", { method: "PATCH" });
+        } catch (error) {
+          if (error.status !== 409) throw error;
+          return done(error.message);
+        }
+        done("Đã nhận trả phiếu #" + id + " ngày " + formatDate(receipt.returned) + ". Kho tăng 1 bản.");
       },
     );
 }

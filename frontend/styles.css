@@ -1,3 +1,5 @@
+/* Định dạng bố cục, màu sắc và phông chữ của thư viện trên máy tính và điện thoại. */
+/* Nạp phông Inter theo hai bộ ký tự tiếng Việt và Latin. */
 @font-face {
   font-family: Inter;
   font-style: normal;
@@ -14,6 +16,7 @@
   src: url("./fonts/inter-latin-wght-normal.woff2") format("woff2");
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
+/* Bảng màu và phông chữ dùng chung cho các màn hình. */
 :root {
   --paper: #faf9f5;
   --surface: #fffefa;
@@ -27,6 +30,7 @@
   color: var(--ink);
   background: var(--paper);
 }
+/* Đặt cách tính kích thước, kiểu chữ và viền khi di chuyển bằng bàn phím. */
 * {
   box-sizing: border-box;
 }
@@ -58,6 +62,7 @@ textarea:focus-visible {
   outline: 3px solid #b98c42;
   outline-offset: 3px;
 }
+/* Sắp xếp biểu trưng, menu và tài khoản trong thanh đầu trang. */
 header {
   background: var(--surface);
   border-bottom: 1px solid var(--line);
@@ -113,6 +118,7 @@ nav a.active {
   align-items: center;
   gap: 8px;
 }
+/* Định dạng các loại nút, biểu tượng và trạng thái tương tác. */
 .btn,
 button.link {
   display: inline-flex;
@@ -240,6 +246,7 @@ main {
 .feature-controls { position: absolute; right: 15px; bottom: 12px; display: flex; align-items: center; gap: 6px; border-radius: 24px; background: #123c34; color: white; padding: 1px 4px; font-size: .85rem; }
 .feature-controls button { width: 36px; height: 36px; background: transparent; border: 0; border-radius: 50%; }
 .feature-controls button:hover { background: #25584c; }
+/* Căn tiêu đề từng mục và số kết quả trên cùng một hàng. */
 h1,
 h2,
 h3,
@@ -268,6 +275,7 @@ small {
 .count {
   font-size: 0.9rem;
 }
+/* Sắp xếp các bộ lọc và đặt biểu tượng tìm kiếm trong ô nhập. */
 .filters {
   display: flex;
   align-items: end;
@@ -294,6 +302,7 @@ small {
 .searchbox input {
   padding-left: 42px;
 }
+/* Định dạng nhãn, ô nhập văn bản và danh sách chọn trong biểu mẫu. */
 input,
 select,
 textarea {
@@ -332,6 +341,7 @@ label textarea {
 textarea {
   resize: vertical;
 }
+/* Xếp sách thành lưới, mỗi thẻ gồm bìa, tên sách, tác giả và thể loại. */
 .shelf {
   margin-top: 20px;
   display: grid;
@@ -416,6 +426,7 @@ textarea {
   font-size: 0.92rem;
   margin: 0 0 12px;
 }
+/* Phân biệt tình trạng sách, yêu cầu và phiếu mượn bằng màu nhãn. */
 .status {
   display: inline-flex;
   align-items: center;
@@ -443,6 +454,7 @@ textarea {
   color: #4b5a60;
   background: #eaf0f0;
 }
+/* Căn nội dung chân trang. */
 footer {
   border-top: 1px solid var(--line);
   padding: 20px 0;
@@ -455,6 +467,7 @@ footer span:first-child {
   font: 600 1.03rem/1.45 var(--sans);
   color: var(--green);
 }
+/* Hiện liên kết bỏ qua menu khi dùng bàn phím và giữ nhãn ẩn cho trình đọc màn hình. */
 .skip {
   position: absolute;
   top: -80px;
@@ -475,6 +488,7 @@ footer span:first-child {
   clip-path: inset(50%);
   white-space: nowrap;
 }
+/* Bố trí nút thao tác, khung nội dung và các cột trong biểu mẫu. */
 .actions {
   display: flex;
   align-items: center;
@@ -507,6 +521,7 @@ dialog h2,
 .form-grid > .error {
   grid-column: 1/-1;
 }
+/* Hiện lỗi ngay trong biểu mẫu và thông báo ngắn ở giữa mép dưới màn hình. */
 .error {
   color: #8c362f;
   background: #fae9e5;
@@ -533,6 +548,7 @@ dialog h2,
 #notice:empty {
   display: none;
 }
+/* Đặt kích thước hộp thoại, lớp nền phía sau và vị trí nút đóng. */
 dialog {
   width: min(560px, 94%);
   max-height: 88vh;
@@ -554,6 +570,7 @@ dialog::backdrop {
   padding: 4px;
   cursor: pointer;
 }
+/* Hiển thị thông báo khi danh sách trống và cho phép cuộn bảng theo chiều ngang. */
 .empty {
   color: var(--muted);
   padding: 24px;
@@ -588,6 +605,7 @@ td .btn {
   padding: 5px 9px;
   margin: 2px;
 }
+/* Đặt ảnh bìa cạnh mô tả và thông tin xuất bản trên trang chi tiết. */
 .detail {
   display: grid;
   grid-template-columns: minmax(200px, 30%) 1fr;
@@ -623,6 +641,7 @@ td .btn {
   margin: 0;
   font-weight: 600;
 }
+/* Định dạng các thẻ quản lý và làm nổi bật số liệu thống kê của thủ thư. */
 .tabs {
   display: flex;
   gap: 5px;
@@ -658,6 +677,7 @@ td .btn {
 .busy {
   color: var(--muted);
 }
+/* Điều chỉnh bố cục kệ sách, bộ lọc và thanh điều hướng theo chiều rộng màn hình. */
 @media (min-width: 1450px) {
   .cover-stage {
     height: 230px;
@@ -684,6 +704,7 @@ td .btn {
     padding: 12px 0;
   }
 }
+/* Trên điện thoại, chuyển kệ sách sang hai cột và biểu mẫu sang một cột. */
 @media (max-width: 760px) {
   .bar,
   main,
@@ -777,6 +798,7 @@ td .btn {
     font-size: 1.1rem;
   }
 }
+/* Tắt hiệu ứng chuyển tiếp khi người dùng chọn giảm chuyển động. */
 @media (prefers-reduced-motion: reduce) {
   * {
     transition: none !important;
@@ -784,6 +806,7 @@ td .btn {
 }
 
 
+/* Tạo nền cho bộ lọc và tách các hàng trên kệ sách. */
 .catalog-filters { padding: 13px; background: #edf0e8; border: 1px solid var(--line); border-radius: 11px; }
 .catalog-filters input, .catalog-filters select { margin-top: 0; }
 .shelf { row-gap: 24px; }
@@ -792,6 +815,7 @@ td .btn {
   background: linear-gradient(transparent, #56625315);
   pointer-events: none;
 }
+/* Phủ tên sách và tác giả lên ảnh nền của bìa chuyên đề. */
 .series-cover {
   position: relative;
   display: inline-block;
@@ -811,13 +835,16 @@ td .btn {
 .cover-type small { display: block; margin-top: .3em; font-size: .68rem; color: inherit; }
 .large-cover .series-cover { width: 72%; height: auto; max-width: 240px; }
 .large-cover .cover-type strong, .feature-volume .cover-type strong { font-size: 1.3rem; }
+/* Căn số kết quả, chỉ số trang và các nút chuyển trang. */
 .pager, .pager > div { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
 .pager { margin: 18px 0 0; justify-content: space-between; color: var(--muted); font-size: .9rem; }
 .pager .btn { padding: .46rem; }
+/* Hiển thị thanh so sánh lượt mượn trong bảng xếp hạng. */
 .ranking { display: inline-flex; gap: 10px; align-items: center; }
 .ranking meter { accent-color: var(--green); width: clamp(40px, 9vw, 120px); }
 .metrics .panel { background: #eff3eb; border-left: 4px solid var(--green); }
 .table-wrap tbody tr:hover { background: #f6f7f1; }
+/* Thu gọn sách giới thiệu, nút chuyển sách và chữ trên bìa cho màn hình nhỏ. */
 @media (max-width: 760px) {
   .hero { grid-template-columns: 61% 39%; min-height: 225px; }
   .hero-copy { padding: 20px 10px 20px 20px; }

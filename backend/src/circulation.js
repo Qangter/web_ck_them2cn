@@ -1,16 +1,21 @@
+// Xử lý yêu cầu mượn, quyết định của thủ thư, phiếu mượn, trả sách và thống kê theo tháng.
 const { rows, transaction, listRows } = require("./db");
 const { role } = require("./auth");
 const { fail, str, integer, date, today, allowed } = require("./validate");
 const reader = role("reader"),
   staff = role("librarian");
+// Ghép yêu cầu với sách và người gửi để hiển thị trong danh sách xét duyệt.
 const requestList =
   "SELECT r.id,r.status,r.requestedAt,r.reason,b.title,b.code bookCode,b.available,u.code readerCode,u.name readerName FROM requests r JOIN users u ON u.id=r.readerId JOIN books b ON b.id=r.bookId";
+// Dùng chung liên kết giữa phiếu, yêu cầu, sách và bạn đọc khi tra cứu và thống kê.
 const loanFrom =
   " FROM loans l JOIN requests r ON r.id=l.requestId JOIN users u ON u.id=r.readerId JOIN books b ON b.id=r.bookId";
 const loanList =
   "SELECT l.id,l.borrowed,l.due,l.returned,b.title,b.code bookCode,u.name readerName,u.code readerCode" +
   loanFrom;
+// Đăng ký các API mượn trả cho bạn đọc và thủ thư.
 function circulationRoutes(app) {
+  // Gửi yêu cầu chỉ tạo bản ghi chờ duyệt. Số bản có thể mượn chỉ giảm khi thủ thư duyệt.
   app.post("/api/requests", reader, async (req, res) => {
     const id = integer(req.body.bookId, "Đầu sách");
     const entry = await transaction(async (con) => {
@@ -27,8 +32,10 @@ function circulationRoutes(app) {
         con,
       );
     });
+    // Gửi HTTP 201 về app.js với id của yêu cầu vừa tạo. bookId trong yêu cầu gửi lên là id của sách.
     res.status(201).json({ id: entry.insertId });
   });
+  // Trả yêu cầu của bạn đọc trong phiên hiện tại để hiển thị trạng thái và lý do từ chối.
   app.get("/api/me/requests", reader, async (req, res) =>
     res.json(
       await rows(requestList + " WHERE r.readerId=? ORDER BY r.id DESC", [
@@ -36,6 +43,7 @@ function circulationRoutes(app) {
       ]),
     ),
   );
+  // Trả phiếu của cùng bạn đọc, gồm ngày mượn, hạn trả và ngày trả thực tế.
   app.get("/api/me/loans", reader, async (req, res) =>
     res.json(
       await rows(loanList + " WHERE r.readerId=? ORDER BY l.id DESC", [
@@ -43,6 +51,7 @@ function circulationRoutes(app) {
       ]),
     ),
   );
+  // Nhận bộ lọc trạng thái từ URL và trả danh sách yêu cầu cho màn hình duyệt của thủ thư.
   app.get("/api/requests", staff, async (req, res) => {
     const state = req.query.status;
     if (state)
@@ -59,6 +68,7 @@ function circulationRoutes(app) {
       ),
     );
   });
+  // Dùng id trên URL và người gửi trong phiên để hủy yêu cầu đang chờ. Trả 409 nếu không thể hủy.
   app.patch("/api/requests/:id/cancel", reader, async (req, res) => {
     const r = await rows(
       "UPDATE requests SET status='cancelled',decidedAt=DATE_ADD(UTC_TIMESTAMP(),INTERVAL 7 HOUR) WHERE id=? AND readerId=? AND status='pending'",
@@ -68,6 +78,7 @@ function circulationRoutes(app) {
       fail(409, "Chỉ có thể hủy yêu cầu của bạn khi đang chờ duyệt.");
     res.json({ ok: true });
   });
+  // Khi duyệt, trừ kho nếu còn bản, lập phiếu và đổi trạng thái trong cùng một giao dịch.
   app.patch("/api/requests/:id/decision", staff, async (req, res) => {
     const id = integer(req.params.id, "Mã yêu cầu");
     const outcome = allowed(
@@ -83,6 +94,7 @@ function circulationRoutes(app) {
       due = outcome === "approved" ? date(req.body.due, "Hạn trả") : null;
     if (due && due < borrowed) fail(400, "Hạn trả phải từ ngày mượn trở đi.");
     await transaction(async (con) => {
+      // Khóa yêu cầu để hai thủ thư không thể xử lý cùng một yêu cầu hai lần.
       const [r] = await rows(
         "SELECT id,bookId,status FROM requests WHERE id=? FOR UPDATE",
         [id],
@@ -91,6 +103,7 @@ function circulationRoutes(app) {
       if (!r) fail(404, "Không tìm thấy yêu cầu.");
       if (r.status !== "pending")
         fail(409, "Yêu cầu đã được xử lý hoặc đã hủy.");
+      // Chỉ lập phiếu khi trừ được một bản còn trong kho.
       if (outcome === "approved") {
         const updated = await rows(
           "UPDATE books SET available=available-1 WHERE id=? AND available>0",
@@ -111,8 +124,10 @@ function circulationRoutes(app) {
         con,
       );
     });
+    // Trả xác nhận sau khi đã lưu quyết định cùng hạn trả hoặc lý do từ chối.
     res.json({ ok: true });
   });
+  // Nhận bộ lọc bạn đọc, sách, khoảng ngày và tình trạng từ URL rồi trả các phiếu phù hợp.
   app.get("/api/loans", staff, async (req, res) => {
     const conditions = [],
       args = [];
@@ -136,6 +151,7 @@ function circulationRoutes(app) {
     }
     if (req.query.from && req.query.to && req.query.from > req.query.to)
       fail(400, "Ngày bắt đầu phải trước hoặc bằng ngày kết thúc.");
+    // Phiếu quá hạn là phiếu chưa trả và có hạn trả trước hôm nay.
     if (req.query.state) {
       allowed(req.query.state, ["overdue", "open", "returned"], "Tình trạng");
       if (req.query.state === "overdue") {
@@ -156,9 +172,10 @@ function circulationRoutes(app) {
       ),
     );
   });
+  // Khóa phiếu trước khi ghi ngày trả để hai lần xác nhận cùng phiếu chỉ cộng lại một bản.
   app.patch("/api/loans/:id/return", staff, async (req, res) => {
     const id = integer(req.params.id, "Mã phiếu");
-    await transaction(async (con) => {
+    const returned = await transaction(async (con) => {
       const [loan] = await rows(
         "SELECT requestId,returned FROM loans WHERE id=? FOR UPDATE",
         [id],
@@ -166,9 +183,10 @@ function circulationRoutes(app) {
       );
       if (!loan) fail(404, "Không tìm thấy phiếu mượn.");
       if (loan.returned) fail(409, "Phiếu này đã ghi nhận trả sách.");
+      const returnDate = today();
       await rows(
         "UPDATE loans SET returned=?,returnStaffId=? WHERE id=?",
-        [today(), req.user.id, id],
+        [returnDate, req.user.id, id],
         con,
       );
       await rows(
@@ -176,14 +194,18 @@ function circulationRoutes(app) {
         [loan.requestId],
         con,
       );
+      return returnDate;
     });
-    res.json({ ok: true });
+    // Báo thành công cho staff.js sau khi cả ngày trả và số bản trong kho đã được cập nhật.
+    res.json({ ok: true, returned });
   });
+  // Nhận tháng dạng YYYY-MM và trả số lượt mượn, số bạn đọc riêng biệt cùng tối đa năm đầu sách đứng đầu.
   app.get("/api/stats", staff, async (req, res) => {
     const month = req.query.month;
     if (typeof month !== "string" || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month))
       fail(400, "Chọn tháng thống kê hợp lệ.");
     const first = date(month + "-01", "Tháng");
+    // Tính từ đầu tháng đã chọn đến ngay trước ngày đầu tháng sau.
     const period =
       " WHERE l.borrowed>=? AND l.borrowed<DATE_ADD(?, INTERVAL 1 MONTH)";
     const stats = await transaction(async (con) => {

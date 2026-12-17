@@ -1,3 +1,4 @@
+// Quản lý tài khoản, phiên đăng nhập và quyền truy cập API của bạn đọc và thủ thư.
 const {
   randomBytes,
   scrypt,
@@ -8,6 +9,7 @@ const derive = require("node:util").promisify(scrypt);
 const { rows, listRows } = require("./db");
 const { fail, str, code, email } = require("./validate");
 const publicFields = "id, code, name, email, className, phone, address, role";
+// Băm mật khẩu bằng scrypt với một giá trị ngẫu nhiên riêng cho mỗi lần lưu.
 async function hash(password) {
   if (
     typeof password !== "string" ||
@@ -19,18 +21,22 @@ async function hash(password) {
   const key = await derive(password, salt, 64);
   return salt + "." + key.toString("hex");
 }
+// Băm mã phiên để lưu và tra cứu trong cơ sở dữ liệu.
 const digest = (v) => createHash("sha256").update(v).digest("hex");
+// Lấy mã phiên từ cookie nếu mã có đúng định dạng.
 function cookieToken(req) {
   return (req.headers.cookie || "").match(
     /(?:^|;\s*)moc_session=([a-f0-9]{64})(?:;|$)/,
   )?.[1];
 }
+// Chặn JavaScript đọc cookie và yêu cầu HTTPS trong môi trường production.
 const opts = {
   httpOnly: true,
   sameSite: "lax",
   secure: process.env.NODE_ENV === "production",
   path: "/",
 };
+// Tra phiên còn hạn từ cookie moc_session. Các API phía sau dùng req.user để biết ai đang thao tác.
 async function identify(req, res, next) {
   const token = cookieToken(req);
   if (token)
@@ -45,10 +51,12 @@ async function identify(req, res, next) {
     );
   next();
 }
+// Yêu cầu đăng nhập trước khi cho phép truy cập API.
 function requireUser(req, res, next) {
   if (!req.user) fail(401, "Vui lòng đăng nhập để tiếp tục.");
   next();
 }
+// Các API gắn role("reader") hoặc role("librarian") để kiểm tra quyền trước khi xử lý.
 function role(r) {
   return (req, res, next) => {
     requireUser(req, res, () => {
@@ -58,6 +66,7 @@ function role(r) {
     });
   };
 }
+// Kiểm tra thông tin cá nhân và sắp các trường theo thứ tự tham số SQL.
 function profile(b) {
   const phone = str(b.phone, "số điện thoại", 25, false);
   if (phone && !/^\+?[0-9][0-9 ().-]{6,23}$/.test(phone))
@@ -70,7 +79,9 @@ function profile(b) {
     str(b.address, "địa chỉ", 220, false),
   ];
 }
+// Đăng ký các API tài khoản, hồ sơ và tra cứu bạn đọc.
 function authRoutes(app) {
+  // Nhận thông tin đăng ký từ req.body, tạo bạn đọc và trả HTTP 201 kèm thông báo.
   app.post("/api/auth/register", async (req, res) => {
     const p = profile(req.body),
       id = code(req.body.code),
@@ -81,6 +92,7 @@ function authRoutes(app) {
     );
     res.status(201).json({ message: "Đã tạo tài khoản bạn đọc." });
   });
+  // Nhận mã hoặc email và mật khẩu. Khi hợp lệ, gửi cookie phiên và trả hồ sơ có trường role.
   app.post("/api/auth/login", async (req, res) => {
     const key = str(req.body.login, "mã hoặc email", 190);
     const password = req.body.password;
@@ -96,12 +108,14 @@ function authRoutes(app) {
         ", passHash FROM users WHERE code=? OR email=?",
       [key, key],
     );
+    // Dùng lại giá trị ngẫu nhiên đã lưu để kiểm tra mật khẩu đăng nhập.
     const [salt, saved] = (
       user?.passHash || "00000000000000000000000000000000."
     ).split(".");
     const actual = await derive(password, salt, 64);
     if (!user || !timingSafeEqual(actual, Buffer.from(saved, "hex")))
       fail(401, "Mã đăng nhập hoặc mật khẩu chưa đúng.");
+    // Thay phiên cũ của trình duyệt bằng phiên mới có hạn 12 giờ.
     const token = randomBytes(32).toString("hex"),
       old = cookieToken(req);
     if (old)
@@ -115,12 +129,15 @@ function authRoutes(app) {
     delete user.passHash;
     res.json(user);
   });
+  // Thu hồi phiên từ cookie, yêu cầu trình duyệt xóa cookie và trả thông báo đăng xuất.
   app.post("/api/auth/logout", async (req, res) => {
     const t = cookieToken(req);
     if (t) await rows("DELETE FROM sessions WHERE tokenHash=?", [digest(t)]);
     res.clearCookie("moc_session", opts).json({ message: "Đã đăng xuất." });
   });
+  // start() gọi API này khi mở web để nhận hồ sơ từ phiên hiện tại hoặc null nếu là khách.
   app.get("/api/me", (req, res) => res.json(req.user || null));
+  // Dùng id của người đã đăng nhập để lưu các trường trong req.body rồi trả hồ sơ mới.
   app.patch("/api/me", requireUser, async (req, res) => {
     await rows(
       "UPDATE users SET name=?,email=?,className=?,phone=?,address=? WHERE id=?",
@@ -134,6 +151,7 @@ function authRoutes(app) {
       )[0],
     );
   });
+  // Thủ thư gửi từ khóa qua req.query.q và nhận danh sách bạn đọc khớp mã, tên hoặc lớp.
   app.get("/api/readers", role("librarian"), async (req, res) => {
     const q = "%" + str(req.query.q, "từ khóa", 190, false) + "%";
     res.json(

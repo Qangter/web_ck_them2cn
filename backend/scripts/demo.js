@@ -1,10 +1,13 @@
+// Sinh sách, bạn đọc và lịch sử mượn trả mẫu để trình diễn các chức năng của thư viện.
 const { randomBytes } = require("node:crypto");
 const { rows } = require("../src/db");
 const { hash } = require("../src/auth");
 const { stock } = require("../src/catalog");
 const { today } = require("../src/validate");
-const series = require("../database/demo-series.json");
+const demoCatalog = require("../database/demo-series.json");
+const series = demoCatalog.series ?? demoCatalog;
 
+// Ghép các phiên bản, tên tác giả và nhà xuất bản để tạo danh mục sách mẫu.
 const editions = [
   ["Nhập môn", "Giới thiệu các khái niệm nền tảng và những câu hỏi thường gặp."],
   ["Chuyên đề", "Phân tích các chủ đề chuyên sâu qua những bài đọc có chú giải."],
@@ -15,13 +18,16 @@ const publishers = ["Tủ sách Mộc", "Học liệu Phương Nam", "Tri thức
 const familyNames = ["Nguyễn", "Trần", "Lê", "Phạm", "Hoàng", "Đặng", "Vũ", "Trương", "Đỗ", "Đinh", "Bùi", "Lý"];
 const givenNames = ["Minh An", "Ngọc Linh", "Hà My", "Quang Huy", "Thu Hà", "Đức Anh", "Hải Yến", "Nhật Minh", "Gia Hân", "Tuấn Kiệt", "Thảo Nguyên", "Mai Chi"];
 const reasons = ["Bản sách đang được tu sửa.", "Đầu sách đang được kiểm kê.", "Đã hết bản có thể giao tại thời điểm xét duyệt."];
+// Thêm số 0 ở đầu để mã mẫu có phần số dài ba chữ số.
 const pad = (n) => String(n).padStart(3, "0");
+// Cộng hoặc trừ số ngày để tính các mốc mượn, trả và nhập kho.
 function shift(day, offset) {
   const d = new Date(day + "T00:00:00Z");
   d.setUTCDate(d.getUTCDate() + offset);
   return d.toISOString().slice(0, 10);
 }
 
+// Tạo đầu sách từ từng chủ đề và phiên bản, rồi nhập số bản ban đầu.
 async function createBooks(con, adminId, day) {
   const books = [];
   for (const [group, [category, ...topics]] of series.entries()) {
@@ -47,6 +53,7 @@ async function createBooks(con, adminId, day) {
   }
   return books;
 }
+// Tạo bạn đọc mẫu. Hai tài khoản đầu dùng mật khẩu thử trong cấu hình.
 async function createReaders(con) {
   const readers = [];
   const demoPassword = process.env.DEMO_READER_PASSWORD;
@@ -66,10 +73,12 @@ async function createReaders(con) {
   }
   return readers;
 }
+// Tạo lịch sử theo ngày nạp mẫu để màn hình thống kê, lọc quá hạn và duyệt mượn có dữ liệu minh họa.
 async function seedDemo(con, adminId) {
   const day = today();
   const books = await createBooks(con, adminId, day);
   const readers = await createReaders(con);
+  // Lưu yêu cầu mẫu và gắn thủ thư cho những yêu cầu đã duyệt hoặc từ chối.
   async function request(readerId, bookId, status, sent, decided, reason = null) {
     const staff = ["rejected", "approved"].includes(status) ? adminId : null;
     const { insertId } = await rows(
@@ -77,6 +86,7 @@ async function seedDemo(con, adminId) {
       [readerId, bookId, status, sent, decided, staff, reason], con);
     return insertId;
   }
+  // Tạo phiếu từ yêu cầu đã duyệt và trừ tồn kho nếu sách vẫn đang mượn.
   async function loan(readerId, bookId, borrowed, due, returned) {
     const id = await request(readerId, bookId, "approved", shift(borrowed, -1), borrowed);
     await rows("INSERT INTO loans(requestId,borrowed,due,returned,returnStaffId) VALUES(?,?,?,?,?)",
@@ -95,6 +105,7 @@ async function seedDemo(con, adminId) {
         borrowed, shift(borrowed, 14), shift(borrowed, Math.min(age, 2 + slot)));
     }
   }
+  // Tạo cả phiếu quá hạn, phiếu còn hạn và yêu cầu ở nhiều trạng thái.
   for (const [i, reader] of readers.entries()) {
     const book = books[(i * 11) % (books.length - 1)];
     if (i % 3 === 0) await loan(reader, book, shift(day, -24), shift(day, -10), null);
@@ -103,6 +114,7 @@ async function seedDemo(con, adminId) {
     if (i % 4 === 0) await request(reader, books[i + 2], "rejected", shift(day, -2), shift(day, -1), reasons[i % reasons.length]);
     if (i % 3 === 0) await request(reader, books[i + 3], "pending", day, null);
   }
+  // Cho hai bạn đọc cùng yêu cầu mượn đầu sách chỉ còn một bản.
   const lastBook = books[books.length - 1];
   for (const reader of readers.slice(0, 2)) await request(reader, lastBook, "pending", day, null);
   // Cho mượn hết một đầu sách để thử bộ lọc hết sách.

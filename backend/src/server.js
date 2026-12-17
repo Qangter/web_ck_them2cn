@@ -1,3 +1,4 @@
+// Cấu hình Express, đăng ký các nhóm API và chuyển lỗi thành phản hồi JSON cho giao diện.
 const express = require("express");
 const { pool } = require("./db");
 const { identify, authRoutes } = require("./auth");
@@ -6,6 +7,7 @@ const { circulationRoutes } = require("./circulation");
 const { Problem, fail } = require("./validate");
 const app = express();
 app.disable("x-powered-by");
+// Đặt các tiêu đề bảo mật để trình duyệt biết nguồn tài nguyên được phép tải.
 app.use((req, res, next) => {
   res
     .set("X-Content-Type-Options", "nosniff")
@@ -16,6 +18,7 @@ app.use((req, res, next) => {
     );
   next();
 });
+// Với yêu cầu ghi dữ liệu, kiểm tra nguồn gửi nếu có Origin và yêu cầu nội dung JSON.
 app.use("/api", (req, res, next) => {
   res.set("Cache-Control", "no-store");
   if (!["GET", "HEAD", "OPTIONS"].includes(req.method)) {
@@ -30,6 +33,7 @@ app.use("/api", (req, res, next) => {
   }
   next();
 });
+// Đọc JSON và nhận diện tài khoản trước khi chuyển yêu cầu đến nhóm API tương ứng.
 app.use(
   "/api",
   express.json({ limit: "40kb" }),
@@ -39,12 +43,15 @@ app.use(
   },
   identify,
 );
+// Đăng ký các route theo phương thức HTTP và đường dẫn. req chứa yêu cầu, res.json() gửi kết quả.
 authRoutes(app);
 catalogRoutes(app);
 circulationRoutes(app);
+// Nếu không có route nào khớp, trả lỗi 404 dạng JSON cho hàm api() phía trình duyệt.
 app.use("/api", (req, res) =>
   res.status(404).json({ message: "Không tìm thấy API." }),
 );
+// Đổi lỗi kiểm tra dữ liệu và lỗi MySQL thành mã HTTP cùng thông báo để giao diện hiển thị.
 app.use((err, req, res, next) => {
   if (err instanceof Problem)
     return res.status(err.status).json({ message: err.message });
@@ -84,6 +91,7 @@ app.use((err, req, res, next) => {
     .status(500)
     .json({ message: "Máy chủ chưa thể hoàn tất thao tác. Vui lòng thử lại." });
 });
+// Chỉ mở cổng HTTP sau khi truy vấn được bảng tài khoản.
 function listen(application) {
   pool
     .query("SELECT 1 FROM users LIMIT 1")
@@ -101,6 +109,7 @@ function listen(application) {
       process.exit(1);
     });
 }
+// Khởi động API khi chạy trực tiếp tệp này.
 if (require.main === module) listen(app);
 module.exports = app;
 module.exports.listenWithDatabase = listen;

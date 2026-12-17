@@ -1,7 +1,9 @@
+// Kiểm thử các luồng nghiệp vụ qua HTTP với một cơ sở dữ liệu MySQL riêng khi chạy npm test.
 const { test, before, after } = require("node:test");
 const assert = require("node:assert/strict");
 const { randomBytes } = require("node:crypto");
 const mysql = require("mysql2/promise");
+// Dùng tên cơ sở dữ liệu riêng cho mỗi lần chạy để cô lập dữ liệu thử.
 const salt = randomBytes(8).toString("hex");
 process.env.DB_NAME = "moc_test_" + salt;
 process.env.LIBRARIAN_CODE = "TEST_ADMIN";
@@ -17,6 +19,7 @@ let http,
   admin,
   dbCreated = false;
 const { database, ...endpoint } = settings;
+// Gửi HTTP tới máy chủ thử và thu lại mã trạng thái, JSON cùng cookie để kiểm tra cả hai chiều của API.
 async function request(path, method = "GET", body, cookie) {
   const res = await fetch(url + "/api" + path, {
     method,
@@ -32,11 +35,13 @@ async function request(path, method = "GET", body, cookie) {
     cookie: res.headers.get("set-cookie")?.split(";")[0],
   };
 }
+// Gửi yêu cầu và kiểm tra API trả mã thành công.
 async function ok(path, method, body, cookie) {
   const r = await request(path, method, body, cookie);
   assert.ok(r.status < 300, JSON.stringify(r));
   return r;
 }
+// Đăng ký, đăng nhập và kiểm tra tài khoản mới luôn có quyền bạn đọc.
 async function user(suffix) {
   const b = {
     code: "SV" + suffix,
@@ -54,6 +59,7 @@ async function user(suffix) {
   assert.equal(r.data.role, "reader");
   return r.cookie;
 }
+// Tạo cơ sở dữ liệu thử riêng và mở API trên cổng tạm để kiểm tra luồng từ HTTP đến MySQL.
 before(async () => {
   const db = await mysql.createConnection(endpoint);
   try {
@@ -78,6 +84,7 @@ before(async () => {
     })
   ).cookie;
 });
+// Đóng máy chủ, ngắt kết nối và xóa cơ sở dữ liệu của lần thử này.
 after(async () => {
   if (http) await new Promise((resolve) => http.close(resolve));
   await pool.end();
@@ -104,6 +111,7 @@ test("Tài khoản, hồ sơ, tra cứu theo lớp, phân quyền và thu hồi 
     id: 999,
     role: "librarian",
   };
+  // Kiểm tra bạn đọc sửa được hồ sơ của mình và vẫn giữ quyền ban đầu.
   const { data: me } = await ok("/me", "PATCH", p, a);
   assert.equal(me.role, "reader");
   assert.equal(me.name, p.name);
@@ -166,6 +174,7 @@ test("Thể loại, đầu sách, nhập kho và bộ lọc kết hợp", async 
     { quantity: 4, received: today() },
     admin,
   );
+  // Đối chiếu số bản sau nhập kho và quyền xem lịch sử nhập của thủ thư.
   const { data: book } = await ok("/books/" + id, "GET", null, admin);
   assert.deepEqual(
     [book.total, book.available, book.entries[0].quantity],
@@ -206,6 +215,7 @@ test("Thể loại, đầu sách, nhập kho và bộ lọc kết hợp", async 
 test("Chỉ một yêu cầu chờ mỗi đầu sách, hủy đúng chủ sở hữu, từ chối có lý do", async () => {
   const a = await user("cancel"),
     other = await user("foreign");
+  // Gửi hai yêu cầu giống nhau đồng thời để kiểm tra chỉ một yêu cầu được tạo.
   const send = () => request("/requests", "POST", { bookId: 1 }, a);
   const pair = await Promise.all([send(), send()]);
   assert.deepEqual(pair.map((x) => x.status).sort(), [201, 409]);
@@ -217,6 +227,7 @@ test("Chỉ một yêu cầu chờ mỗi đầu sách, hủy đúng chủ sở h
   assert.equal((await ok("/me/requests", "GET", null, other)).data.length, 0);
   await ok("/requests/" + id + "/cancel", "PATCH", {}, a);
   const next = (await send()).data.id;
+  // Thử từ chối cùng một yêu cầu với lý do trống rồi với lý do hợp lệ.
   const decide = (reason) =>
     request(
       "/requests/" + next + "/decision",
@@ -259,6 +270,7 @@ test("Hai thủ thư duyệt bản cuối, trả đồng thời, tra phiếu và
     ),
   );
   assert.equal((await ok("/books/" + book)).data.available, 1);
+  // Duyệt hai yêu cầu cùng lúc để kiểm tra bản cuối chỉ được giao một lần.
   const approve = (id) =>
     request(
       "/requests/" + id + "/decision",
@@ -304,6 +316,7 @@ test("Hai thủ thư duyệt bản cuối, trả đồng thời, tra phiếu và
     [stat.loans, stat.readers, stat.top[0].code],
     [1, 1, "RACE"],
   );
+  // Xác nhận trả cùng một phiếu hai lần đồng thời và kiểm tra kho chỉ tăng một bản.
   const out = await Promise.all(
     [1, 2].map(() =>
       request("/loans/" + loan.id + "/return", "PATCH", {}, admin),
@@ -315,6 +328,45 @@ test("Hai thủ thư duyệt bản cuối, trả đồng thời, tra phiếu và
     (await ok("/loans?state=overdue", "GET", null, admin)).data.length,
     0,
   );
+});
+
+test("Trả lại P01 chỉ tăng kho một lần và P02 cùng đầu sách vẫn đang mượn", async () => {
+  const { data: book } = await ok("/books", "POST", {
+    code: "TRA-02",
+    title: "Hai phiếu mượn",
+    author: "An",
+    publisher: "Mộc",
+    categoryId: 1,
+    pubYear: 2024,
+    cover: "/covers/01.webp",
+    quantity: 3,
+  }, admin);
+  const reader1 = await user("return1");
+  const reader2 = await user("return2");
+  const history = async (reader) => (await ok("/me/loans", "GET", null, reader)).data;
+  for (const reader of [reader1, reader2]) {
+    const { data: entry } = await ok("/requests", "POST", { bookId: book.id }, reader);
+    await ok("/requests/" + entry.id + "/decision", "PATCH", { status: "approved", due: today() }, admin);
+  }
+  const [p01] = await history(reader1);
+  const [p02] = await history(reader2);
+  assert.notEqual(p01.id, p02.id);
+  assert.equal(p01.returned, null);
+  assert.equal(p02.returned, null);
+  const available = async () => (await ok("/books/" + book.id)).data.available;
+  const returnPath = "/loans/" + p01.id + "/return";
+  assert.equal((await request(returnPath, "PATCH", {}, reader1)).status, 403);
+  assert.equal(await available(), 1);
+
+  const receipt = await ok(returnPath, "PATCH", {}, admin);
+  assert.equal(receipt.data.returned, today());
+  assert.equal(await available(), 2);
+  assert.equal((await request(returnPath, "PATCH", {}, admin)).status, 409);
+  assert.equal(await available(), 2);
+  assert.deepEqual(await history(reader1), [{ ...p01, returned: receipt.data.returned }]);
+  assert.deepEqual(await history(reader2), [p02]);
+  const { data: open } = await ok("/loans?book=TRA-02&state=open", "GET", null, admin);
+  assert.deepEqual(open.map((loan) => loan.id), [p02.id]);
 });
 
 test("Thống kê chọn đúng tháng, đếm người duy nhất và giới hạn năm đầu sách", async () => {
@@ -356,6 +408,7 @@ test("Thống kê chọn đúng tháng, đếm người duy nhất và giới h�
 });
 
 test("Phân trang API tương thích với mảng cũ và giữ nguyên bộ lọc", async () => {
+  // Đối chiếu từng trang với phần tương ứng trong danh sách đầy đủ của mỗi API.
   for (const path of ["/books", "/readers", "/requests", "/loans"]) {
     const list = (await ok(path, "GET", null, admin)).data;
     const page = (await ok(path + "?page=2&limit=2", "GET", null, admin)).data;
@@ -371,6 +424,7 @@ test("Nạp bộ mẫu vào CSDL sẵn có, kiểm tra kho và chạy lại sau 
   process.env.SEED_DEMO = "true";
   process.env.DEMO_READER_PASSWORD = "TestReader!2026";
   await setup();
+  // Đếm các bản ghi để so sánh dữ liệu trước và sau khi chạy lại setup.
   const summary = async () => (await rows(`SELECT (SELECT COUNT(*) FROM users) users,
     (SELECT COUNT(*) FROM books) books, (SELECT COUNT(*) FROM stock_entries) entries,
     (SELECT COUNT(*) FROM requests) requests, (SELECT COUNT(*) FROM loans) loans`))[0];
@@ -381,6 +435,7 @@ test("Nạp bộ mẫu vào CSDL sẵn có, kiểm tra kho và chạy lại sau 
   assert.equal(lastCopy[0].available, 1);
   const pending = (await ok("/requests?status=pending", "GET", null, admin)).data.filter(r => r.bookCode === "MOC-384");
   assert.equal(pending.length, 2);
+  // Thử duyệt cả hai yêu cầu mẫu cùng chờ bản sách cuối.
   const approve = (id) => request("/requests/" + id + "/decision", "PATCH", {status:"approved", due:today()}, admin);
   assert.equal((await approve(pending[0].id)).status, 200);
   assert.equal((await approve(pending[1].id)).status, 409);
@@ -388,6 +443,7 @@ test("Nạp bộ mẫu vào CSDL sẵn có, kiểm tra kho và chạy lại sau 
   await setup();
   assert.deepEqual(await summary(), first);
   assert.equal((await ok("/books?q=MOC-384")).data[0].available, 0);
+  // Đối chiếu tồn kho của từng đầu sách mẫu với lịch sử nhập và số phiếu chưa trả.
   const badStock = await rows(`SELECT b.id FROM books b WHERE b.code LIKE 'MOC-%' AND
     (b.total <> (SELECT COALESCE(SUM(e.quantity),0) FROM stock_entries e WHERE e.bookId=b.id)
      OR b.total - b.available <> (SELECT COUNT(*) FROM loans l JOIN requests r ON r.id=l.requestId

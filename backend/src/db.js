@@ -1,5 +1,7 @@
+// Quản lý kết nối MySQL và cung cấp các hàm dùng chung để truy vấn, phân trang và chạy giao dịch.
 const mysql = require("mysql2/promise");
 const { integer } = require("./validate");
+// Đọc cấu hình kết nối từ môi trường và giữ ngày MySQL ở dạng chuỗi.
 const settings = {
   host: process.env.DB_HOST || "127.0.0.1",
   port: Number(process.env.DB_PORT || 3306),
@@ -10,9 +12,11 @@ const settings = {
   dateStrings: true,
 };
 const pool = mysql.createPool({ ...settings, connectionLimit: 10 });
+// Chạy SQL với các tham số và trả về dữ liệu hoặc kết quả ghi.
 async function rows(sql, values = [], conn = pool) {
   return (await conn.execute(sql, values))[0];
 }
+// Các lệnh trong fn dùng chung một kết nối để MySQL có thể lưu tất cả hoặc hoàn tác cả nhóm.
 async function transaction(fn) {
   const con = await pool.getConnection();
   try {
@@ -27,6 +31,7 @@ async function transaction(fn) {
     con.release();
   }
 }
+// Trả toàn bộ danh sách nếu bỏ qua phân trang, hoặc trả một trang kèm tổng số kết quả.
 async function listRows(sql, args, order, query) {
   if (query.page === undefined && query.limit === undefined)
     return rows(sql + " ORDER BY " + order, args);
@@ -34,6 +39,7 @@ async function listRows(sql, args, order, query) {
   const limit = integer(query.limit ?? 20, "Số mục mỗi trang", 1, 100);
   return transaction(async (con) => {
     const [{ total }] = await rows("SELECT COUNT(*) total FROM (" + sql + ") records", args, con);
+    // Giới hạn trang yêu cầu ở trang cuối, kể cả khi danh sách rỗng.
     const pages = Math.max(1, Math.ceil(total / limit));
     const page = Math.min(requested, pages);
     const offset = (page - 1) * limit;
